@@ -325,7 +325,7 @@ For production deployment, configure persistent storage for SQLite or use a prod
 
 The public application URL can be added here after successful deployment:
 
-**Live Demo:** Coming soon.
+**Live Demo:** https://ai-sales-agent-study-abroad-loans.netlify.app/
 
 ## Evaluation
 
