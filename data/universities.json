@@ -1,0 +1,8 @@
+{
+  "_note": "Illustrative eligible-university list for the demo. Tier drives the pricing band.",
+  "tier1": ["MIT", "Stanford University", "Carnegie Mellon University", "Georgia Tech", "University of Toronto", "Imperial College London", "TU Munich", "University of Melbourne", "Northeastern University", "Arizona State University", "University of Southern California", "Columbia University", "University of Illinois Urbana-Champaign", "Purdue University", "University of British Columbia", "University College London", "University of Edinburgh", "University of Sydney"],
+  "tier2": ["University of Texas at Dallas", "Stevens Institute of Technology", "University of Waterloo", "University of Leeds", "Trinity College Dublin", "Monash University", "RWTH Aachen", "Rochester Institute of Technology", "Illinois Institute of Technology", "University of Florida", "University of Manchester", "University College Dublin", "Concordia University", "University of Adelaide", "TU Berlin", "San Jose State University", "University of Cincinnati"],
+  "tier3": ["Pace University", "New Jersey Institute of Technology", "University of Hertfordshire", "Coventry University", "Dublin Business School", "Fairleigh Dickinson University", "University of New Haven", "Conestoga College", "SRH Berlin"],
+  "rate_bands": {"tier1": [11.25, 12.0], "tier2": [11.75, 12.75], "tier3": [12.75, 13.5]},
+  "countries": ["USA", "Canada", "UK", "Germany", "Ireland", "Australia"]
+}

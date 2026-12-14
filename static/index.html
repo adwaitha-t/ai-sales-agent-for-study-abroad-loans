@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI Sales Agent — customer chat</title><link rel="stylesheet" href="/static/style.css">
+<style>
+main{display:grid;grid-template-columns:300px 1fr;gap:16px;padding:16px;height:calc(100vh - 53px)}
+@media(max-width:900px){main{grid-template-columns:1fr;height:auto}}
+.side{overflow:auto;display:flex;flex-direction:column;gap:12px}
+.lead{padding:9px 10px;border:1px solid var(--line);border-radius:8px;cursor:pointer;background:#fff}.lead.active{border-color:var(--brand);background:var(--brand-soft)}
+.lead .s{font-size:12px;color:var(--muted)}
+.chat{display:flex;flex-direction:column;background:#fff;border:1px solid var(--line);border-radius:var(--radius);min-height:520px}
+.chat .top{padding:12px 16px;border-bottom:1px solid var(--line);display:flex;gap:10px;align-items:center}
+.thread{flex:1;overflow:auto;padding:16px;display:flex;flex-direction:column;gap:10px;background:#fbfbfd}
+.msg{max-width:72%;padding:9px 12px;border-radius:12px;white-space:pre-wrap;word-wrap:break-word}
+.msg.user{align-self:flex-end;background:var(--brand);color:#fff;border-bottom-right-radius:4px}
+.msg.assistant{align-self:flex-start;background:#fff;border:1px solid var(--line);border-bottom-left-radius:4px}
+.meta{font-size:11px;color:var(--muted);margin-top:4px}.msg.user .meta{color:#dcd8ff}
+.composer{display:flex;gap:8px;padding:12px;border-top:1px solid var(--line)}
+.composer input{flex:1}.typing{font-size:12px;color:var(--muted);padding:0 16px 6px;min-height:18px}
+.chip{display:inline-block;font-size:11px;background:#f0f1f3;border-radius:6px;padding:1px 6px;margin:2px 3px 0 0;color:#444}
+label.inline{display:flex;gap:6px;align-items:center;font-size:12px;color:var(--muted);white-space:nowrap}label.inline input{width:auto}
+</style></head><body>
+<header><h1>AI Sales Agent</h1><span class="pill" id="mode">…</span><span class="sp"></span><a href="/admin">Admin dashboard →</a></header>
+<main>
+  <div class="side">
+    <div class="card"><h2>Demo customers</h2><div id="leads" style="display:flex;flex-direction:column;gap:6px"></div></div>
+    <div class="card"><h2>Ingest a new lead</h2>
+      <div style="display:flex;flex-direction:column;gap:6px">
+        <input id="nName" placeholder="Name"><input id="nPhone" placeholder="Phone (synthetic)"><input id="nEmail" placeholder="Email (synthetic)">
+        <select id="nSource"><option value="website_form">Website form</option><option value="webinar">Webinar</option><option value="partner_counsellor">Partner counsellor</option><option value="referral">Referral</option></select>
+        <label class="inline"><input type="checkbox" id="cWa" checked> WhatsApp consent</label>
+        <label class="inline"><input type="checkbox" id="cEm" checked> Email consent</label>
+        <button class="primary" onclick="newLead()">Create lead &amp; start conversation</button>
+      </div></div>
+  </div>
+  <div class="chat">
+    <div class="top"><b id="who">Pick a customer</b><span id="stage" class="pill grey"></span><span class="sp" style="flex:1"></span>
+      <label class="inline">Channel <select id="channel" style="width:auto"><option>web</option><option>whatsapp</option><option>email</option></select></label>
+      <label class="inline"><input type="checkbox" id="internals" checked> agent internals</label>
+      <label class="inline"><input type="checkbox" id="speak"> speak replies</label></div>
+    <div class="thread" id="thread"></div>
+    <div class="typing" id="typing"></div>
+    <div class="composer"><button id="mic" title="Speak (browser speech-to-text)">🎤</button><input id="text" placeholder="Type as the customer…" onkeydown="if(event.key==='Enter')send()"><button class="primary" onclick="send()">Send</button></div>
+  </div>
+</main>
+<script>
+let current=null, lastCount=0;
+const $=id=>document.getElementById(id);
+const esc=s=>(s||'').replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+async function api(path,opts={}){const r=await fetch(path,{headers:{'Content-Type':'application/json'},...opts});if(!r.ok)throw new Error(await r.text());return r.json()}
+const LABELS={interested_but_undecided:'Interested but undecided',comparing_competitors:'Comparing competitors',unauthorised_discount:'Wants unauthorised discount',returning_customer:'Returning customer',incomplete_contradictory:'Incomplete / contradictory info',opt_out:'Will ask to opt out',api_failure:'Use with chaos switch (API failure)',happy_path:'Ready to apply'};
+async function loadLeads(){const ls=await api('/api/leads');$('leads').innerHTML=ls.map(l=>`<div class="lead ${current==l.id?'active':''}" onclick="pick(${l.id})"><b>${esc(l.name)}</b> <span class="pill grey">${l.stage}</span><div class="s">${LABELS[l.scenario]||l.scenario||'new lead'}</div></div>`).join('')}
+async function pick(id){current=id;lastCount=0;await loadLeads();await refresh(true)}
+async function refresh(scroll){if(!current)return;const d=await api(`/api/leads/${current}/messages`);$('who').textContent=d.lead.name;$('stage').textContent=d.lead.opted_out?'opted out':d.lead.stage;
+  const show=$('internals').checked;
+  $('thread').innerHTML=d.messages.map(m=>{const meta=m.meta||{};const bits=[m.channel,m.created_at.slice(11,16)+' UTC'];
+    if(show&&meta.model)bits.push(meta.model+(meta.fallback?' (fallback)':''));if(show&&meta.kind)bits.push(meta.kind);if(show&&meta.guardrail)bits.push('guardrail: '+meta.guardrail);
+    const chips=show&&meta.tools&&meta.tools.length?'<div>'+meta.tools.map(t=>`<span class="chip">⚙ ${t}</span>`).join('')+'</div>':'';
+    return `<div class="msg ${m.role}">${esc(m.content)}${chips}<div class="meta">${bits.join(' · ')}</div></div>`}).join('');
+  if(scroll||d.messages.length!==lastCount)$('thread').scrollTop=1e9;lastCount=d.messages.length}
+async function send(){const t=$('text').value.trim();if(!t||!current)return;$('text').value='';
+  $('thread').insertAdjacentHTML('beforeend',`<div class="msg user">${esc(t)}</div>`);$('thread').scrollTop=1e9;$('typing').textContent='Agent is typing…';
+  try{const r=await api('/api/chat',{method:'POST',body:JSON.stringify({lead_id:current,text:t,channel:$('channel').value})});
+    $('typing').textContent=$('internals').checked?`replied in ${r.latency_ms} ms · ${r.model}${r.flags&&r.flags.length?' · flags: '+r.flags.map(f=>f.kind).join(', '):''}`:'';
+    if($('speak').checked&&'speechSynthesis' in window){const u=new SpeechSynthesisUtterance(r.reply);u.lang='en-IN';speechSynthesis.speak(u)}
+  }catch(e){$('typing').textContent='Error: '+e.message}
+  await refresh(true);loadLeads()}
+async function newLead(){const name=$('nName').value.trim();if(!name)return alert('Name required');
+  const r=await api('/api/leads',{method:'POST',body:JSON.stringify({name,phone:$('nPhone').value,email:$('nEmail').value,source:$('nSource').value,consent:{whatsapp:$('cWa').checked,email:$('cEm').checked,sms:false}})});
+  $('nName').value='';await pick(r.lead_id)}
+// Browser speech-to-text (voice channel demo; production phone calls would use a telephony STT/TTS stack)
+(function(){const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR){$('mic').disabled=true;$('mic').title='Speech recognition not supported in this browser';return}
+  const rec=new SR();rec.lang='en-IN';rec.interimResults=false;rec.onresult=e=>{$('text').value=e.results[0][0].transcript;send()};rec.onend=()=>$('mic').textContent='🎤';
+  $('mic').onclick=()=>{$('mic').textContent='●';rec.start()}})();
+$('internals').onchange=()=>refresh();
+api('/api/health').then(h=>{$('mode').textContent=h.llm_mode==='mock'?'MOCK MODE (no API key)':h.agent_model;if(h.llm_mode==='mock')$('mode').className='pill warn'});
+loadLeads();setInterval(()=>refresh(false),5000);
+</script></body></html>

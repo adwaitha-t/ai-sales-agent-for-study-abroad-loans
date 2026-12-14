@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+*.pyc
+.env
+data/*.db
+data/*.db-*
+reports/*.md
+!reports/.gitkeep
+evals/results/*.json
+.DS_Store
+*.db
+.claude/

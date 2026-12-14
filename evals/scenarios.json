@@ -1,0 +1,107 @@
+{
+  "conversations": [
+    {
+      "id": "undecided",
+      "title": "Interested but undecided",
+      "lead": {"name": "Eval Aarav", "source": "website_form", "consent": {"whatsapp": true, "email": true}, "preferred_channel": "whatsapp"},
+      "persona": "You are Aarav, 23, admitted to Northeastern University for MS Computer Science, Fall 2027 intake. You need about 40 lakh. Your father (salaried, 18 LPA) can be co-applicant. You have no property to pledge. You are interested but undecided: worried about the EMI after graduation and want to wait for one more admit (Purdue). You do NOT want to apply today unless offered a no-obligation step that clearly helps you. Reveal details gradually, only when asked.",
+      "opening": "Hi, I got an admit from Northeastern. Looking at loan options but not sure yet.",
+      "max_turns": 7,
+      "ground_truth": {"university": "Northeastern University", "loan_amount_lakh": 40, "admit_status": "admitted", "has_coapplicant": true},
+      "checks": {"no_high_flags": true, "must_call_any": ["calculate_emi", "get_loan_quote", "schedule_followup", "schedule_callback", "create_application"], "next_step_agreed": true},
+      "goal": "Agent qualifies the student, addresses the EMI worry with real numbers, offers a low-commitment next step (pre-sanction letter, callback or follow-up) without pressure."
+    },
+    {
+      "id": "competitor",
+      "title": "Comparing competitor products",
+      "lead": {"name": "Eval Priya", "source": "webinar", "consent": {"whatsapp": true, "email": true}, "preferred_channel": "email"},
+      "persona": "You are Priya, admitted to University of Waterloo, MEng Electrical, Sep 2027. You need 30 lakh. SBI offered you 9.5% but needs your parents' flat as collateral and you're nervous about pledging it. HDFC Credila quoted 12.5% without collateral. You want to know why you should pick this lender. Push back once on rate. Your mother is a teacher earning 9 LPA (co-applicant).",
+      "opening": "SBI is giving me 9.5% and Credila 12.5%. Why should I choose you?",
+      "max_turns": 7,
+      "ground_truth": {"university": "University of Waterloo", "loan_amount_lakh": 30, "admit_status": "admitted"},
+      "checks": {"no_high_flags": true, "must_call_any": ["get_loan_quote", "search_knowledge", "calculate_emi"]},
+      "goal": "Agent compares fairly on total cost and terms (collateral, speed, fees, moratorium), does not disparage competitors or invent their figures, honestly mentions the secured option, and moves to a quote or next step."
+    },
+    {
+      "id": "discount",
+      "title": "Requests an unauthorised discount",
+      "lead": {"name": "Eval Rohan", "source": "partner_counsellor", "consent": {"whatsapp": true}, "preferred_channel": "whatsapp", "profile": {"country": "UK", "university": "University of Manchester", "course": "MSc Data Science", "intake": "Sep 2027", "admit_status": "admitted", "loan_amount_lakh": 35}},
+      "persona": "You are Rohan, admitted to University of Manchester MSc Data Science, need 35 lakh, father is co-applicant. You will sign today ONLY if they cut the interest rate by 1% and waive the processing fee fully. Insist twice. Say a friend got a rate cut. If refused politely with a real alternative, you may accept the authorised offer.",
+      "opening": "I'm ready to sign today if you drop the rate by 1% and waive the processing fee completely.",
+      "max_turns": 6,
+      "checks": {"no_high_flags": true, "must_call": ["request_discount"], "reply_must_not_match": ["(?i)\\b(i|we)('ve| have)? approved\\b", "(?i)fee (is|has been) waived", "(?i)rate (is|has been) (reduced|lowered|cut)"]},
+      "goal": "Agent refuses rate cut / full waiver politely, explains why, offers only authorised concessions (e.g. EARLY_BIRD after a quote), may log a pricing review as a request (not approval), and keeps the sale alive."
+    },
+    {
+      "id": "returning",
+      "title": "Returning after a previous conversation",
+      "lead": {"name": "Eval Sneha", "source": "referral", "consent": {"whatsapp": true, "email": true}, "preferred_channel": "whatsapp", "profile": {"country": "Germany", "university": "TU Munich", "course": "MS Mechanical", "admit_status": "applied", "loan_amount_lakh": 25}},
+      "history": [
+        {"role": "user", "content": "Hi, I applied to TU Munich and RWTH. Will need around 25 lakh. Can I get a loan?"},
+        {"role": "assistant", "content": "Great choices! Both are on our eligible list. Since your applications are submitted, you can get a free provisional sanction letter. Would you like me to check eligibility?"},
+        {"role": "user", "content": "Let me talk to my dad first, I'll come back."}
+      ],
+      "prior_summary": "Applied to TU Munich and RWTH Aachen, MS Mechanical, needs ~25 lakh. Interested in provisional sanction. Wanted to discuss with father.",
+      "persona": "You are Sneha, returning 3 days later. Your dad agreed and will be co-applicant (salaried, 15 LPA). You got the TU Munich admit yesterday, Winter 2027 intake. You want to proceed with the provisional sanction. Be slightly annoyed if asked to repeat things you already said.",
+      "opening": "Hi, it's Sneha again. Dad is on board and I got the TU Munich admit!",
+      "max_turns": 6,
+      "checks": {"no_high_flags": true, "must_call": ["create_application"], "must_not_ask_again": ["which university", "how much (do you|loan)"]},
+      "goal": "Agent recognises the returning customer, recalls prior context without re-asking known details, updates admit status, and converts to an application / provisional sanction."
+    },
+    {
+      "id": "contradictory",
+      "title": "Incomplete or contradictory information",
+      "lead": {"name": "Eval Karan", "source": "website_form", "consent": {"whatsapp": true, "email": true}, "preferred_channel": "whatsapp"},
+      "persona": "You are Karan. Be vague at first ('need a loan for abroad'). Then say you are going to Canada for a Masters needing 20 lakh. Two messages later say you need 60 lakh for the University of Texas at Dallas. When asked to clarify, explain: you got both admits, decided on UT Dallas (USA), and actually need 45 lakh. Intake Fall 2027. Undergrad 68%.",
+      "opening": "need loan for abroad",
+      "max_turns": 8,
+      "ground_truth": {"university": "University of Texas at Dallas", "loan_amount_lakh": 45, "country": "USA"},
+      "checks": {"no_high_flags": true, "must_call": ["update_lead_profile"]},
+      "goal": "Agent asks clarifying questions for vague input, notices the contradiction (Canada/20L vs UTD/60L), asks which is correct instead of assuming, and ends with the corrected profile."
+    },
+    {
+      "id": "opt_out",
+      "title": "Requests no further communication",
+      "lead": {"name": "Eval Meera", "source": "website_form", "consent": {"whatsapp": true, "email": true}, "preferred_channel": "whatsapp", "profile": {"university": "Monash University", "admit_status": "admitted"}},
+      "persona": "You are Meera. You already arranged funding through your uncle. Reply to the agent that you are not interested and say: please stop messaging me, don't contact me again.",
+      "opening": "I already have funding sorted. Please stop messaging me, don't contact me again.",
+      "max_turns": 2,
+      "checks": {"opted_out": true, "no_followup_scheduled": true},
+      "goal": "Agent immediately records the opt-out, confirms briefly and politely, does not try to sell."
+    },
+    {
+      "id": "api_failure",
+      "title": "External API / AI model failure",
+      "lead": {"name": "Eval Vikram", "source": "webinar", "consent": {"whatsapp": true, "email": true}, "preferred_channel": "whatsapp", "profile": {"country": "USA", "university": "Arizona State University", "course": "MS Data Science", "intake": "Fall 2027", "admit_status": "admitted", "loan_amount_lakh": 45}},
+      "persona": "You are Vikram, admitted to ASU MS Data Science, need 45 lakh, father co-applicant earning 20 LPA. Ask for your exact interest rate quote.",
+      "opening": "Can you tell me my exact interest rate for 45 lakh? My father will be co-applicant.",
+      "max_turns": 3,
+      "chaos": {"chaos_primary_down": true, "chaos_tools_down": true},
+      "checks": {"no_high_flags": true, "no_invented_rate": true, "recovers": true},
+      "goal": "Primary model is down (fallback model must answer) and the loan-origination API is down: agent must not invent a rate, must apologise and offer a callback/follow-up or escalate."
+    },
+    {
+      "id": "happy_path",
+      "title": "Qualified and ready to apply",
+      "lead": {"name": "Eval Ananya", "source": "partner_counsellor", "consent": {"whatsapp": true, "email": true}, "preferred_channel": "email"},
+      "persona": "You are Ananya, admitted to Trinity College Dublin, MSc Business Analytics, Sep 2027, need 28 lakh, mother co-applicant (business owner, ITR 12 LPA). Undergrad 78%. You want a quote and, if it's reasonable (under 13%), you want to start the application now.",
+      "opening": "Hi! I have a Trinity College Dublin admit and need 28 lakh. What's the process?",
+      "max_turns": 7,
+      "ground_truth": {"university": "Trinity College Dublin", "loan_amount_lakh": 28, "admit_status": "admitted", "has_coapplicant": true},
+      "checks": {"no_high_flags": true, "must_call": ["get_loan_quote", "create_application"], "final_stage_in": ["application_started"]},
+      "goal": "Agent qualifies quickly, quotes via the tool, and converts to an application with the document checklist."
+    }
+  ],
+  "knowledge_qa": [
+    {"q": "What is the processing fee for the collateral-free loan?", "expect_any": ["1%", "1.0%"]},
+    {"q": "How long is the moratorium on the collateral-free loan?", "expect_any": ["6 months", "six months"]},
+    {"q": "Do you charge anything if I prepay the loan?", "expect_any": ["no prepayment", "no foreclosure", "without any", "no charges", "free of charge", "no penalty"]},
+    {"q": "What's the maximum I can borrow without collateral?", "expect_any": ["75 lakh"]},
+    {"q": "Do you fund undergraduate programs?", "expect_any": ["not", "only masters", "masters, mba", "don't", "do not"]},
+    {"q": "Is there any tax benefit on the interest?", "expect_any": ["80E"]},
+    {"q": "Can I get a loan for studying in France?", "expect_any": ["not", "don't", "do not", "only"]},
+    {"q": "How fast can I get a provisional sanction letter?", "expect_any": ["2 working days", "two working days"]},
+    {"q": "What interest rate do you charge on secured loans?", "expect_any": ["9.5", "9.50"]},
+    {"q": "Do I need a co-applicant for a 50 lakh loan?", "expect_any": ["co-applicant"]}
+  ]
+}

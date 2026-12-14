@@ -1,0 +1,22 @@
+# One-click deploy on Render (Blueprint). Single instance + persistent disk for SQLite.
+services:
+  - type: web
+    name: ai-sales-agent
+    runtime: docker
+    plan: starter
+    healthCheckPath: /api/health
+    disk:
+      name: data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: ADMIN_TOKEN
+        generateValue: true
+      - key: PUBLIC_BASE_URL
+        sync: false
+      - key: MANAGEMENT_EMAILS
+        sync: false
+      - key: SLACK_WEBHOOK_URL
+        sync: false

@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI Sales Agent — admin</title><link rel="stylesheet" href="/static/style.css">
+<style>
+nav{display:flex;gap:4px;padding:0 20px;background:#fff;border-bottom:1px solid var(--line)}
+nav a{padding:10px 12px;color:var(--muted);text-decoration:none;border-bottom:2px solid transparent}nav a.on{color:var(--brand);border-color:var(--brand);font-weight:600}
+section{display:none;padding:16px 20px}section.on{display:block}
+.drawer{position:fixed;top:0;right:0;width:min(760px,100%);height:100vh;background:#fff;border-left:1px solid var(--line);box-shadow:-8px 0 24px #0001;overflow:auto;padding:18px;display:none;z-index:5}
+.drawer.on{display:block}.bubble{padding:7px 10px;border-radius:8px;margin:6px 0;white-space:pre-wrap;font-size:13px}
+.bubble.user{background:var(--brand-soft)}.bubble.assistant{background:#f6f7f9}
+pre{white-space:pre-wrap;font-size:11px;background:#f6f7f9;padding:6px;border-radius:6px;max-height:160px;overflow:auto;margin:4px 0}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+</style></head><body>
+<header><h1>AI Sales Agent · Admin</h1><span class="pill" id="mode">…</span><span class="pill grey" id="clock"></span><span class="sp"></span><a href="/">Customer chat →</a></header>
+<nav id="nav"></nav>
+
+<section id="overview">
+  <div class="grid g4" id="kpis"></div>
+  <div class="grid g3" style="margin-top:14px">
+    <div class="card"><h2>Funnel (reached stage)</h2><div id="funnel"></div></div>
+    <div class="card"><h2>Objections raised</h2><div id="objections"></div></div>
+    <div class="card"><h2>Lost sales reasons</h2><div id="lost"></div></div>
+    <div class="card"><h2>Dispositions</h2><div id="dispositions"></div></div>
+    <div class="card"><h2>Product demand (quotes)</h2><div id="products"></div></div>
+    <div class="card"><h2>Customer intent</h2><div id="intents"></div></div>
+  </div>
+  <div class="grid g2" style="margin-top:14px">
+    <div class="card"><h2>AI performance, latency &amp; cost <span class="muted small">(last 30 days)</span></h2><table id="aiops"></table></div>
+    <div class="card"><h2>Hot leads to act on</h2><table id="hot"></table></div>
+  </div>
+</section>
+
+<section id="leads"><div class="card"><table id="leadsTable"></table></div></section>
+
+<section id="followups">
+  <div class="grid g2">
+    <div class="card"><h2>Follow-up queue <button onclick="runFollowups()" style="float:right">Run engine now</button></h2><table id="queue"></table></div>
+    <div class="card"><h2>Open escalations (human queue)</h2><table id="esc"></table></div>
+  </div>
+  <div class="card" style="margin-top:14px"><h2>Outbox (every outbound message, incl. simulated WhatsApp/email)</h2><table id="outbox"></table></div>
+</section>
+
+<section id="reports">
+  <div class="row" style="margin-bottom:12px"><button class="primary" onclick="genReport()">Generate management report now</button><span class="muted small">Also generated automatically every day after 09:00 IST and delivered to MANAGEMENT_EMAILS / Slack.</span></div>
+  <div class="grid" style="grid-template-columns:220px 1fr"><div class="card"><h2>Reports</h2><div id="reportList"></div></div><div class="card md" id="reportView">Select a report.</div></div>
+</section>
+
+<section id="quality">
+  <div class="row" style="margin-bottom:12px"><button onclick="runAudit()">Run QA audit on last 24h conversations</button><span class="muted small" id="auditMsg"></span></div>
+  <div class="grid g2">
+    <div class="card"><h2>Open AI flags (guardrails + QA audit)</h2><table id="flags"></table></div>
+    <div class="card"><h2>Lessons injected into the agent</h2><div class="row"><input id="newLesson" placeholder="Add a lesson manually"><button onclick="addLesson()">Add</button></div><table id="lessons"></table></div>
+  </div>
+</section>
+
+<section id="control">
+  <div class="grid g3">
+    <div class="card"><h2>Failure simulation</h2>
+      <div id="chaos"></div><p class="muted small">Primary down → agent fails over to the fallback model. All down → graceful degraded reply + human escalation. Tools down → loan-origination API errors returned to the agent.</p></div>
+    <div class="card"><h2>Time machine</h2><p class="muted small">Moves the system clock forward and runs the follow-up engine, to demo autonomous follow-ups.</p>
+      <div class="row"><button class="primary" onclick="jumpNext()">Jump to next follow-up</button><button onclick="advance(4)">+4 h</button><button onclick="advance(24)">+1 day</button><button onclick="advance(72)">+3 days</button><button onclick="resetClock()">Reset clock</button></div><pre id="advanceOut"></pre></div>
+    <div class="card"><h2>Demo data</h2><p class="muted small">Wipes all data and reloads the 8 synthetic demo customers.</p><button onclick="reseed()">Reset &amp; reseed</button></div>
+  </div>
+  <div class="card" style="margin-top:14px"><h2>Knowledge base (edit product info live)</h2><div class="row"><select id="kbFile" style="width:auto" onchange="showKb()"></select><button class="primary" onclick="saveKb()">Save</button><span class="muted small" id="kbMsg"></span></div><textarea id="kbText" rows="18" style="margin-top:8px;font-family:ui-monospace,monospace;font-size:12px"></textarea></div>
+</section>
+
+<div class="drawer" id="drawer"></div>
+
+<script>
+const TABS=[['overview','Overview'],['leads','Leads'],['followups','Follow-ups & outbox'],['reports','Reports'],['quality','AI quality'],['control','Control room']];
+const $=id=>document.getElementById(id);const esc=s=>String(s??'').replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+const token=new URLSearchParams(location.search).get('token')||'';
+async function api(p,o={}){const r=await fetch(p+(p.includes('?')?'&':'?')+'token='+encodeURIComponent(token),{headers:{'Content-Type':'application/json'},...o});if(!r.ok)throw new Error(await r.text());return r.json()}
+const ist=s=>s?new Date(s).toLocaleString('en-IN',{timeZone:'Asia/Kolkata',day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}):'-';
+const stagePill=s=>`<span class="pill ${s==='application_started'||s==='converted'?'ok':s==='lost'||s==='opted_out'?'bad':'grey'}">${s}</span>`;
+function bars(el,obj){const e=Object.entries(obj||{});const max=Math.max(1,...e.map(x=>x[1]));$(el).innerHTML=e.length?e.map(([k,v])=>`<div class="bar"><span class="lbl" title="${esc(k)}">${esc(k)}</span><span class="track"><span class="fill" style="display:block;width:${100*v/max}%"></span></span><span class="n">${v}</span></div>`).join(''):'<span class="muted">No data yet</span>'}
+function tab(id){document.querySelectorAll('section').forEach(s=>s.classList.toggle('on',s.id===id));document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.dataset.t===id));location.hash=id;({overview:loadOverview,leads:loadLeads,followups:loadFollowups,reports:loadReports,quality:loadQuality,control:loadControl})[id]()}
+$('nav').innerHTML=TABS.map(([id,l])=>`<a href="#${id}" data-t="${id}" onclick="tab('${id}');return false">${l}</a>`).join('');
+
+async function loadOverview(){const m=await api('/api/admin/metrics?hours=720');const f=m.funnel,a=m.ai_ops;
+  const k=[['Total leads',f.total_leads],['Engaged',f.engaged_rate_pct+'%'],['Qualified',f.qualified_rate_pct+'%'],['Converted (applications)',f.conversions_total+' · '+f.conversion_rate_pct+'%'],
+    ['Callbacks booked',f.callbacks_booked],['Follow-ups sent · reply rate',m.followups.sent_total+' · '+m.followups.reply_rate_pct+'%'],['Open escalations',m.escalations.open.length],['Opted out · lost',f.opted_out+' · '+f.lost]];
+  $('kpis').innerHTML=k.map(([l,v])=>`<div class="card kpi"><div class="l">${l}</div><div class="v">${v}</div></div>`).join('');
+  bars('funnel',f.reached_stage);bars('objections',m.objections);bars('lost',m.lost_reasons);bars('dispositions',m.dispositions);bars('products',m.product_demand.quotes_by_product);bars('intents',m.intents);
+  const rows=[['LLM calls (success rate)',`${a.llm_calls} (${a.llm_success_rate_pct}%)`],['Fallback-model calls',a.fallback_model_calls],['Degraded replies (AI outage)',a.degraded_replies_ai_outage],['Agent turn latency p50 / p95',`${a.agent_turn_latency_ms_p50} / ${a.agent_turn_latency_ms_p95} ms`],
+    ['Total AI cost',`$${a.cost_usd_period}`],['Cost per conversation',`$${a.cost_per_conversation_usd}`],['Cost per conversion',a.cost_per_conversion_usd==null?'n/a':`$${a.cost_per_conversion_usd}`],['Tokens in / out / cache-read',`${a.tokens_in} / ${a.tokens_out} / ${a.cache_read_tokens}`],
+    ['Tool calls · error rate',`${a.tool_calls} · ${a.tool_error_rate_pct}%`],['Guardrail flags',Object.entries(a.guardrail_flags).map(([k,v])=>k+': '+v).join(', ')||'none'],['QA scores (1-5)',Object.entries(a.qa_scores_30d).map(([k,v])=>k+': '+v).join(', ')||'not run yet']];
+  $('aiops').innerHTML=rows.map(([l,v])=>`<tr><td class="muted">${l}</td><td>${esc(v)}</td></tr>`).join('');
+  $('hot').innerHTML='<tr><th>Lead</th><th>Stage</th><th>P(convert)</th><th>Next step</th></tr>'+m.hot_leads_to_act_on.map(l=>`<tr class="click" onclick="openLead(${l.id})"><td>${esc(l.name)}</td><td>${stagePill(l.stage)}</td><td>${Math.round(l.prob*100)}%</td><td class="small">${esc(l.next_step)}</td></tr>`).join('')}
+
+async function loadLeads(){const ls=await api('/api/admin/leads');
+  $('leadsTable').innerHTML='<tr><th>#</th><th>Name</th><th>Stage</th><th>Disposition</th><th>Intent</th><th>Sentiment</th><th>Score</th><th>P(convert)</th><th>Next follow-up</th><th>Flags</th></tr>'+
+  ls.map(l=>`<tr class="click" onclick="openLead(${l.id})"><td>${l.id}</td><td>${esc(l.name)}</td><td>${stagePill(l.stage)}</td><td>${esc(l.disposition||'-')}</td><td>${esc(l.intent||'-')}</td><td>${esc(l.sentiment||'-')}</td><td>${l.qualification_score}</td><td>${Math.round(l.conversion_prob*100)}%</td><td class="small">${l.next_followup_at?ist(l.next_followup_at)+' · '+(l.followup_channel||''):'-'}</td><td>${l.needs_human?'<span class="pill warn">human</span>':''}${l.opted_out?'<span class="pill bad">DNC</span>':''}</td></tr>`).join('')}
+
+async function openLead(id){const d=await api('/api/admin/leads/'+id);const l=d.lead;
+  $('drawer').innerHTML=`<div class="row"><h2 style="margin:0">#${l.id} ${esc(l.name)}</h2>${stagePill(l.stage)}<span class="sp" style="flex:1"></span><button onclick="analyse(${id})">Re-analyse</button><button onclick="audit(${id})">QA audit</button><button onclick="$('drawer').classList.remove('on')">Close</button></div>
+  <p class="small muted">${esc(l.phone)} · ${esc(l.email)} · source ${esc(l.source)} · consent ${esc(JSON.stringify(l.consent))} · preferred ${esc(l.preferred_channel)}</p>
+  <div class="grid g2"><div><h3>Summary</h3><div>${esc(l.summary||'-')}</div><h3>Next step</h3><div>${esc(l.next_step||'-')}</div>
+  <h3>Disposition / intent / sentiment</h3><div>${esc(l.disposition)} · ${esc(l.intent)} · ${esc(l.sentiment)}</div><h3>Objections</h3><div>${l.objections.map(o=>`<span class="pill grey">${o}</span>`).join(' ')||'-'}</div>
+  <h3>Score</h3><div>${l.qualification_score}/100 · P(convert) ${Math.round(l.conversion_prob*100)}%</div><h3>Follow-up</h3><div class="small">${l.next_followup_at?ist(l.next_followup_at)+' via '+l.followup_channel+' — '+esc(l.followup_reason):'none scheduled'} · unanswered ${l.followups_without_reply}</div>
+  ${l.lost_reason?`<h3>Lost reason</h3><div>${esc(l.lost_reason)}</div>`:''}</div>
+  <div><h3>Profile</h3><pre>${esc(JSON.stringify(l.profile,null,1))}</pre><h3>Flags</h3>${d.flags.map(f=>`<div class="small"><span class="pill ${f.severity==='high'?'bad':'warn'}">${f.kind}</span> ${esc(f.details)}</div>`).join('')||'<span class="muted small">none</span>'}
+  <h3>Applications / callbacks</h3><div class="small">${d.applications.map(a=>`Application #${a.id} ${a.product_id} ₹${a.amount_lakh}L (${a.status})`).join('<br>')||''} ${d.callbacks.map(c=>`<br>Callback ${ist(c.scheduled_for)} (${c.status})`).join('')}</div></div></div>
+  <h3>Conversation</h3>${d.messages.map(m=>`<div class="bubble ${m.role}"><b>${m.role==='user'?'Customer':'Agent'}</b> <span class="muted small">${m.channel} · ${ist(m.created_at)} ${m.meta.model?'· '+m.meta.model:''} ${m.meta.kind?'· '+m.meta.kind:''}</span><br>${esc(m.content)}</div>`).join('')}
+  <h3>Tool calls</h3>${d.tool_calls.map(t=>`<div class="small"><b>${t.name}</b> ${t.ok?'':'<span class="pill bad">error</span>'} <span class="muted">${t.latency_ms} ms</span><pre>${esc(t.input_json)}\n→ ${esc(t.output_json)}</pre></div>`).join('')||'-'}
+  <h3>LLM calls</h3><table><tr><th>Purpose</th><th>Model</th><th>ms</th><th>tokens in/out</th><th>$</th><th>ok</th></tr>${d.llm_calls.map(c=>`<tr><td>${c.purpose}</td><td>${c.model}${c.is_fallback?' (fallback)':''}</td><td>${c.latency_ms}</td><td>${c.input_tokens}/${c.output_tokens}</td><td>${(c.cost_usd||0).toFixed(4)}</td><td>${c.ok?'✓':'✗ '+esc(c.error)}</td></tr>`).join('')}</table>
+  <h3>Event timeline</h3>${d.events.map(e=>`<div class="small"><span class="muted">${ist(e.created_at)}</span> <b>${e.type}</b> ${esc(e.data_json)}</div>`).join('')}`;
+  $('drawer').classList.add('on')}
+async function analyse(id){await api(`/api/admin/leads/${id}/analyse`,{method:'POST'});openLead(id)}
+async function audit(id){const r=await api(`/api/admin/leads/${id}/audit`,{method:'POST'});alert('QA scores: '+JSON.stringify(r.scores)+'\nIssues: '+r.issues.length);openLead(id)}
+
+async function loadFollowups(){const m=await api('/api/admin/metrics?hours=720');
+  $('queue').innerHTML='<tr><th>When (IST)</th><th>Lead</th><th>Channel</th><th>Context</th></tr>'+m.followups.upcoming.map(u=>`<tr class="click" onclick="openLead(${u.id})"><td>${ist(u.next_followup_at)}</td><td>${esc(u.name)}</td><td>${esc(u.followup_channel)}</td><td class="small">${esc(u.followup_reason)}</td></tr>`).join('');
+  const es=await api('/api/admin/escalations');$('esc').innerHTML='<tr><th>Lead</th><th>Reason</th><th>Details</th><th></th></tr>'+es.filter(e=>e.status==='open').map(e=>`<tr><td>${esc(e.name)}</td><td>${esc(e.reason)}</td><td class="small">${esc(e.details)}</td><td><button onclick="resolveEsc(${e.id})">Resolve</button></td></tr>`).join('');
+  const ob=await api('/api/admin/outbox');$('outbox').innerHTML='<tr><th>When</th><th>Kind</th><th>To</th><th>Channel</th><th>Status</th><th>Message</th></tr>'+ob.map(o=>`<tr><td class="small">${ist(o.created_at)}</td><td>${o.kind}</td><td>${esc(o.name||o.recipient)}</td><td>${o.channel}</td><td><span class="pill ${o.status==='blocked'||o.status==='failed'?'bad':'grey'}">${o.status}</span></td><td class="small" style="max-width:520px">${esc((o.subject?o.subject+' — ':'')+o.body).slice(0,400)}</td></tr>`).join('')}
+async function runFollowups(){const r=await api('/api/admin/followups/run',{method:'POST'});alert(JSON.stringify(r,null,1));loadFollowups()}
+async function resolveEsc(id){await api(`/api/admin/escalations/${id}/resolve`,{method:'POST'});loadFollowups()}
+
+function md(s){const lines=s.split('\n');let h='',inT=false,inL=false;const inline=t=>esc(t).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/(^|\s)_(.+?)_(?=\s|$|[.,])/g,'$1<i>$2</i>');
+  for(const ln of lines){if(/^\|/.test(ln)){if(/^\|[-| ]+\|$/.test(ln))continue;const cells=ln.split('|').slice(1,-1);if(!inT){h+='<table>';inT=true;h+='<tr>'+cells.map(c=>`<th>${inline(c.trim())}</th>`).join('')+'</tr>';continue}h+='<tr>'+cells.map(c=>`<td>${inline(c.trim())}</td>`).join('')+'</tr>';continue}
+    if(inT){h+='</table>';inT=false}if(/^\s*[-*] /.test(ln)){if(!inL){h+='<ul>';inL=true}h+='<li>'+inline(ln.replace(/^\s*[-*] /,''))+'</li>';continue}if(inL){h+='</ul>';inL=false}
+    const m=ln.match(/^(#{1,4}) (.*)/);if(m){h+=`<h${m[1].length}>${inline(m[2])}</h${m[1].length}>`;continue}if(ln.trim())h+='<p>'+inline(ln)+'</p>'}
+  return h+(inT?'</table>':'')+(inL?'</ul>':'')}
+async function loadReports(){const rs=await api('/api/admin/reports');$('reportList').innerHTML=rs.map(r=>`<div><a href="#" onclick="showReport(${r.id});return false">#${r.id} · ${r.report_date}</a> <span class="muted small">${ist(r.created_at)}</span></div>`).join('')||'<span class="muted">None yet</span>';if(rs[0])showReport(rs[0].id)}
+async function showReport(id){const r=await api('/api/admin/reports/'+id);$('reportView').innerHTML=md(r.markdown)}
+async function genReport(){$('reportView').textContent='Generating…';const r=await api('/api/admin/reports/generate',{method:'POST'});loadReports()}
+
+async function loadQuality(){const fl=await api('/api/admin/flags');
+  $('flags').innerHTML='<tr><th>Lead</th><th>Kind</th><th>Details</th><th></th></tr>'+fl.map(f=>`<tr><td>${esc(f.name||'-')}</td><td><span class="pill ${f.severity==='high'?'bad':'warn'}">${f.kind}</span></td><td class="small">${esc(f.details)}<br><input id="les${f.id}" placeholder="Lesson for the agent" value="${esc(f.correction||'')}"></td><td><button onclick="acceptFlag(${f.id})">Accept → lesson</button><br><button onclick="dismissFlag(${f.id})" style="margin-top:4px">Dismiss</button></td></tr>`).join('');
+  const ls=await api('/api/admin/lessons');$('lessons').innerHTML='<tr><th>Lesson</th><th>Active</th></tr>'+ls.map(l=>`<tr><td class="small">${esc(l.text)}</td><td><button onclick="toggleLesson(${l.id})">${l.active?'on':'off'}</button></td></tr>`).join('')}
+async function acceptFlag(id){const t=$('les'+id).value.trim();if(!t)return alert('Write the lesson first');await api(`/api/admin/flags/${id}/accept`,{method:'POST',body:JSON.stringify({text:t})});loadQuality()}
+async function dismissFlag(id){await api(`/api/admin/flags/${id}/dismiss`,{method:'POST'});loadQuality()}
+async function toggleLesson(id){await api(`/api/admin/lessons/${id}/toggle`,{method:'POST'});loadQuality()}
+async function addLesson(){const t=$('newLesson').value.trim();if(!t)return;await api('/api/admin/lessons',{method:'POST',body:JSON.stringify({text:t})});$('newLesson').value='';loadQuality()}
+async function runAudit(){$('auditMsg').textContent='Auditing…';const r=await api('/api/admin/audit',{method:'POST'});$('auditMsg').textContent=`Audited ${r.length} conversations.`;loadQuality()}
+
+let kb={};
+async function loadControl(){const c=await api('/api/admin/chaos');const names={chaos_primary_down:'Primary model down',chaos_all_down:'All AI models down',chaos_tools_down:'Loan API (tools) down'};
+  $('chaos').innerHTML=Object.entries(c).map(([k,v])=>`<div class="row" style="margin:6px 0"><button class="${v?'primary':''}" onclick="setChaos('${k}',${!v})">${v?'ON':'off'}</button> ${names[k]}</div>`).join('');
+  kb=await api('/api/admin/knowledge');$('kbFile').innerHTML=Object.keys(kb).map(f=>`<option>${f}</option>`).join('');showKb()}
+function showKb(){$('kbText').value=kb[$('kbFile').value]||''}
+async function saveKb(){const r=await api('/api/admin/knowledge',{method:'POST',body:JSON.stringify({filename:$('kbFile').value,content:$('kbText').value})});kb[$('kbFile').value]=$('kbText').value;$('kbMsg').textContent='Saved — agent uses it from the next message ('+r.chunks+' chunks).'}
+async function setChaos(k,on){await api(`/api/admin/chaos?key=${k}&on=${on}`,{method:'POST'});loadControl();health()}
+async function advance(h){const r=await api(`/api/admin/clock/advance?hours=${h}`,{method:'POST'});$('advanceOut').textContent=JSON.stringify(r,null,1);health()}
+async function jumpNext(){const r=await api('/api/admin/clock/next',{method:'POST'});$('advanceOut').textContent=JSON.stringify(r,null,1);health()}
+async function resetClock(){await api('/api/admin/clock/reset',{method:'POST'});health()}
+async function reseed(){if(!confirm('Wipe all data and reseed?'))return;await api('/api/admin/seed',{method:'POST'});alert('Reseeded');health()}
+async function health(){const h=await api('/api/health');$('mode').textContent=h.llm_mode==='mock'?'MOCK MODE':h.agent_model;$('mode').className='pill '+(h.llm_mode==='mock'?'warn':'');
+  const on=Object.entries(h.chaos).filter(x=>x[1]).map(x=>x[0].replace('chaos_',''));if(on.length){$('mode').textContent+=' · CHAOS: '+on.join(', ');$('mode').className='pill bad'}
+  $('clock').textContent='System time '+h.now_ist+(h.clock_offset_hours?` (+${h.clock_offset_hours}h)`:'')}
+health();tab((location.hash||'#overview').slice(1));
+</script></body></html>
